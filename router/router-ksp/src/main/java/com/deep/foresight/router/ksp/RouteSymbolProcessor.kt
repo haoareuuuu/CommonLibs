@@ -7,6 +7,7 @@ import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.processing.SymbolProcessor
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
+import com.google.devtools.ksp.symbol.KSPropertyDeclaration
 import java.io.OutputStreamWriter
 
 class RouteSymbolProcessor(
@@ -61,7 +62,50 @@ class RouteSymbolProcessor(
             OutputStreamWriter(os, Charsets.UTF_8).use { it.write("$pkg.$className\n") }
         }
 
+        // ---- @Param 注入器生成 ----
+        val paramProps = resolver
+            .getSymbolsWithAnnotation("com.deep.foresight.router.annotation.Param")
+            .filterIsInstance<KSPropertyDeclaration>()
+            .toList()
+        paramProps.groupBy { it.parentDeclaration as? KSClassDeclaration }.forEach { (owner, props) ->
+            if (owner == null) return@forEach
+            val ownerFqn = owner.qualifiedName?.asString() ?: return@forEach
+            val ownerPkg = owner.packageName.asString()
+            val ownerSimple = owner.simpleName.asString()
+            codeGenerator.createNewFile(Dependencies(false), ownerPkg, "${ownerSimple}_ParamInjector", "kt").use { os ->
+                OutputStreamWriter(os, Charsets.UTF_8).use { w ->
+                    w.write("package $ownerPkg\n\n")
+                    w.write("import android.os.Bundle\n")
+                    w.write("import com.deep.foresight.router.ParamInjector\n\n")
+                    w.write("class ${ownerSimple}_ParamInjector : ParamInjector {\n")
+                    w.write("    override fun inject(target: Any, extras: Bundle?) {\n")
+                    w.write("        if (extras == null) return\n")
+                    w.write("        val t = target as $ownerFqn\n")
+                    props.forEach { p ->
+                        val field = p.simpleName.asString()
+                        val ann = p.annotations.first { it.shortName.asString() == "Param" }
+                        val keyArg = ann.arguments.firstOrNull { it.name?.asString() == "name" }?.value as? String
+                        val key = if (keyArg.isNullOrEmpty()) field else keyArg
+                        val typeName = p.type.resolve().declaration.simpleName.asString()
+                        w.write(readerLine(field, key, typeName))
+                    }
+                    w.write("    }\n")
+                    w.write("}\n")
+                }
+            }
+        }
+
         return emptyList()
+    }
+
+    private fun readerLine(field: String, key: String, typeName: String): String = when (typeName) {
+        "String" -> "        extras.getString(\"$key\")?.let { t.$field = it }\n"
+        "Int" -> "        t.$field = extras.getInt(\"$key\", t.$field)\n"
+        "Long" -> "        t.$field = extras.getLong(\"$key\", t.$field)\n"
+        "Boolean" -> "        t.$field = extras.getBoolean(\"$key\", t.$field)\n"
+        "Float" -> "        t.$field = extras.getFloat(\"$key\", t.$field)\n"
+        "Double" -> "        t.$field = extras.getDouble(\"$key\", t.$field)\n"
+        else -> "        // 不支持的类型 $typeName，跳过 $field\n"
     }
 
     private fun inferType(decl: KSClassDeclaration): String {

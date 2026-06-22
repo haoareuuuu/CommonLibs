@@ -69,6 +69,20 @@ object XbotRouter {
         return providerCache.get(match.entry.className) as T
     }
 
+    /** 显式 extras 注入（测试/特殊场景）。 */
+    fun injectFrom(target: Any, extras: android.os.Bundle?) {
+        val name = target.javaClass.name + "_ParamInjector"
+        try {
+            val injector = Class.forName(name).getDeclaredConstructor().newInstance() as ParamInjector
+            injector.inject(target, extras)
+        } catch (_: ClassNotFoundException) {
+            // 无 @Param 字段，忽略
+        }
+    }
+
+    /** 便捷注入：从 Activity 的 intent extras 注入。在目标 Activity onCreate 调用。 */
+    fun inject(activity: android.app.Activity) = injectFrom(activity, activity.intent?.extras)
+
     private fun requireDispatcher(): Dispatcher =
         dispatcher ?: error("XbotRouter 未初始化，请先在 Application 调用 XbotRouter.init(app)")
 
