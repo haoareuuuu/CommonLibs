@@ -7,6 +7,7 @@ import com.deep.foresight.router.adapter.ActivityAdapter
 import com.deep.foresight.router.adapter.FragmentAdapter
 import com.deep.foresight.router.adapter.NavOptions
 import com.deep.foresight.router.adapter.RouteAdapter
+import com.deep.foresight.router.core.NotFoundHandler
 import com.deep.foresight.router.core.ProviderCache
 import com.deep.foresight.router.core.RouteEntry
 import com.deep.foresight.router.core.RouteInterceptor
@@ -26,6 +27,7 @@ object XbotRouter {
     private val table = RouteTable()
     private val providerCache = ProviderCache()
     private val globalInterceptors = mutableListOf<RouteInterceptor>()
+    private var notFoundHandler: NotFoundHandler? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     @Volatile private var dispatcher: Dispatcher? = null
@@ -45,9 +47,19 @@ object XbotRouter {
 
     fun route(uri: String): Navigation = Navigation(uri)
 
+    fun setNotFoundHandler(handler: NotFoundHandler) { notFoundHandler = handler }
+
+    private fun handleResult(request: RouteRequest, result: RouteResult) {
+        if (result is RouteResult.NotFound) notFoundHandler?.invoke(request)
+    }
+
     /** 同步分发，用于测试或必须阻塞的场景。 */
-    fun routeBlocking(uri: String, context: Context? = null): RouteResult =
-        runBlocking { requireDispatcher().dispatch(context, RouteRequest.of(uri), NavOptions()) }
+    fun routeBlocking(uri: String, context: Context? = null): RouteResult {
+        val request = RouteRequest.of(uri)
+        val result = runBlocking { requireDispatcher().dispatch(context, request, NavOptions()) }
+        handleResult(request, result)
+        return result
+    }
 
     /** 按 provider 路由取服务单例；未注册或非 PROVIDER 返回 null。调用方负责类型转换。 */
     @Suppress("UNCHECKED_CAST")
@@ -76,7 +88,10 @@ object XbotRouter {
         fun navigation(context: Context? = null) {
             val request = RouteRequest.of(uri)
             val options = NavOptions(flags, extras)
-            scope.launch { requireDispatcher().dispatch(context, request, options) }
+            scope.launch {
+                val result = requireDispatcher().dispatch(context, request, options)
+                handleResult(request, result)
+            }
         }
     }
 }
