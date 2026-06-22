@@ -16,7 +16,8 @@ class RouteProcessorTest {
             """
             package demo
             import com.deep.foresight.router.annotation.Route
-            @Route("app://live/room")
+            class LoginGuard
+            @Route("app://live/room", interceptors = [LoginGuard::class])
             class RoomActivity
             """.trimIndent()
         )
@@ -34,6 +35,8 @@ class RouteProcessorTest {
         val text = generated!!.readText()
         assertTrue(text.contains("app://live/room"))
         assertTrue(text.contains("com.deep.foresight.router.core.RouteRegistry"))
+        assertTrue(text.contains("interceptorClassNames"))
+        assertTrue(text.contains("demo.LoginGuard"))
     }
 
     private fun stubAnnotation() = SourceFile.kotlin(

@@ -16,7 +16,12 @@ class RouteSymbolProcessor(
     private val options: Map<String, String>
 ) : SymbolProcessor {
 
-    private data class Item(val pattern: String, val className: String, val type: String)
+    private data class Item(
+        val pattern: String,
+        val className: String,
+        val type: String,
+        val interceptors: List<String>
+    )
 
     override fun process(resolver: Resolver): List<KSAnnotated> {
         val symbols = resolver
@@ -30,7 +35,11 @@ class RouteSymbolProcessor(
             val path = ann.arguments.firstOrNull { it.name?.asString() == "path" }?.value as? String
                 ?: return@mapNotNull null
             val fqn = decl.qualifiedName?.asString() ?: return@mapNotNull null
-            Item(path, fqn, inferType(decl))
+            val interceptors: List<String> = (ann.arguments
+                .firstOrNull { it.name?.asString() == "interceptors" }?.value as? List<*>)
+                ?.mapNotNull { (it as? com.google.devtools.ksp.symbol.KSType)?.declaration?.qualifiedName?.asString() }
+                ?: emptyList()
+            Item(path, fqn, inferType(decl), interceptors)
         }
         if (items.isEmpty()) return emptyList()
 
@@ -47,7 +56,8 @@ class RouteSymbolProcessor(
                 w.write("class $className : RouteRegistry {\n")
                 w.write("    override fun routes(): List<RouteEntry> = listOf(\n")
                 items.forEach { item ->
-                    w.write("        RouteEntry(\"${item.pattern}\", RouteType.${item.type}, \"${item.className}\"),\n")
+                    val ic = item.interceptors.joinToString(", ") { "\"$it\"" }
+                    w.write("        RouteEntry(\"${item.pattern}\", RouteType.${item.type}, \"${item.className}\", interceptorClassNames = listOf($ic)),\n")
                 }
                 w.write("    )\n")
                 w.write("}\n")

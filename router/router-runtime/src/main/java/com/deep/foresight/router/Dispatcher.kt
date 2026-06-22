@@ -3,6 +3,7 @@ package com.deep.foresight.router
 import android.content.Context
 import com.deep.foresight.router.adapter.NavOptions
 import com.deep.foresight.router.adapter.RouteAdapter
+import com.deep.foresight.router.core.InterceptorStore
 import com.deep.foresight.router.core.RealInterceptorChain
 import com.deep.foresight.router.core.RouteInterceptor
 import com.deep.foresight.router.core.RouteRequest
@@ -15,12 +16,14 @@ import kotlinx.coroutines.withContext
 class Dispatcher(
     private val table: RouteTable,
     private val adapters: Map<RouteType, RouteAdapter>,
-    private val globalInterceptors: List<RouteInterceptor>
+    private val globalInterceptors: List<RouteInterceptor>,
+    private val interceptorStore: InterceptorStore = InterceptorStore()
 ) {
     suspend fun dispatch(context: Context?, request: RouteRequest, options: NavOptions): RouteResult {
         val match = table.match(request.routeKey) ?: return RouteResult.NotFound
         val withParams = request.withPathParams(match.pathParams)
-        val interceptors = globalInterceptors.sortedBy { it.priority }
+        val perRoute = match.entry.interceptorClassNames.map { interceptorStore.get(it) }
+        val interceptors = (globalInterceptors + perRoute).sortedBy { it.priority }
 
         val chain = RealInterceptorChain(interceptors, 0, withParams) { req ->
             val adapter = adapters[match.entry.type]
