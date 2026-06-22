@@ -17,6 +17,10 @@ import com.deep.foresight.router.core.RouteResult
 import com.deep.foresight.router.core.RouteTable
 import com.deep.foresight.router.core.RouteType
 import com.deep.foresight.router.internal.TopActivityTracker
+import com.deep.foresight.router.adapter.IntentFactory
+import com.deep.foresight.router.result.ResultRelayFragment
+import androidx.fragment.app.FragmentActivity
+import android.content.Intent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -107,6 +111,22 @@ object XbotRouter {
                 val result = requireDispatcher().dispatch(context, request, options)
                 handleResult(request, result)
             }
+        }
+
+        /** 求结果跳转（仅 ACTIVITY 目标）。不经拦截器链。 */
+        fun navigationForResult(activity: FragmentActivity, onResult: (resultCode: Int, data: Intent?) -> Unit) {
+            val request = RouteRequest.of(uri)
+            val match = table.match(request.routeKey)
+            if (match == null || match.entry.type != RouteType.ACTIVITY) {
+                handleResult(request, RouteResult.NotFound)
+                return
+            }
+            val withParams = request.withPathParams(match.pathParams)
+            val intent = IntentFactory.create(activity, withParams, match.entry, NavOptions(flags, extras))
+            val frag = ResultRelayFragment().apply { pending = intent; this.onResult = onResult }
+            activity.supportFragmentManager.beginTransaction()
+                .add(frag, ResultRelayFragment.TAG)
+                .commitNow()
         }
     }
 }
