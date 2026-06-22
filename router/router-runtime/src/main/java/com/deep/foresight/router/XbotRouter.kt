@@ -41,7 +41,7 @@ object XbotRouter {
         TopActivityTracker.install(app)
         if (dispatcher != null) return
         RouteRegistryLoader.loadInto(table)
-        dispatcher = Dispatcher(table, defaultAdapters(), globalInterceptors)
+        dispatcher = Dispatcher(table, adapters, globalInterceptors)
     }
 
     fun register(pattern: String, target: Class<*>, type: RouteType = RouteType.ACTIVITY) {
@@ -91,10 +91,13 @@ object XbotRouter {
     private fun requireDispatcher(): Dispatcher =
         dispatcher ?: error("XbotRouter 未初始化，请先在 Application 调用 XbotRouter.init(app)")
 
-    private fun defaultAdapters(): Map<RouteType, RouteAdapter> = mapOf(
+    private val adapters: MutableMap<RouteType, RouteAdapter> = mutableMapOf(
         RouteType.ACTIVITY to ActivityAdapter(),
         RouteType.FRAGMENT to FragmentAdapter()
     )
+
+    /** 注册/替换某类型的适配器（如 router-compose 注册 ComposeAdapter）。 */
+    fun registerAdapter(type: RouteType, adapter: RouteAdapter) { adapters[type] = adapter }
 
     class Navigation internal constructor(private val uri: String) {
         private val extras = Bundle()
