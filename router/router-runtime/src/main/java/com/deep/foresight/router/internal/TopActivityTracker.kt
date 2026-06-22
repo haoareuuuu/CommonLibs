@@ -10,6 +10,8 @@ object TopActivityTracker : Application.ActivityLifecycleCallbacks {
     val top: Activity? get() = topRef?.get()
 
     fun install(app: Application) {
+        // 先反注册再注册，保证对同一/不同 app 多次调用都幂等。
+        app.unregisterActivityLifecycleCallbacks(this)
         app.registerActivityLifecycleCallbacks(this)
     }
 

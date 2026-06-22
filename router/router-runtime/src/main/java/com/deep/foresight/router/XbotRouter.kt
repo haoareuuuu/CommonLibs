@@ -33,8 +33,9 @@ object XbotRouter {
     @Volatile private var dispatcher: Dispatcher? = null
 
     fun init(app: Application) {
-        if (dispatcher != null) return
+        // tracker 总是绑定当前 app（install 幂等）；注册表只聚合一次。
         TopActivityTracker.install(app)
+        if (dispatcher != null) return
         RouteRegistryLoader.loadInto(table)
         dispatcher = Dispatcher(table, defaultAdapters(), globalInterceptors)
     }
