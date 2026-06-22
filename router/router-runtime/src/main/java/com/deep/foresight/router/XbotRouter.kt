@@ -7,6 +7,7 @@ import com.deep.foresight.router.adapter.ActivityAdapter
 import com.deep.foresight.router.adapter.FragmentAdapter
 import com.deep.foresight.router.adapter.NavOptions
 import com.deep.foresight.router.adapter.RouteAdapter
+import com.deep.foresight.router.core.ProviderCache
 import com.deep.foresight.router.core.RouteEntry
 import com.deep.foresight.router.core.RouteInterceptor
 import com.deep.foresight.router.core.RouteRegistryLoader
@@ -23,6 +24,7 @@ import kotlinx.coroutines.runBlocking
 
 object XbotRouter {
     private val table = RouteTable()
+    private val providerCache = ProviderCache()
     private val globalInterceptors = mutableListOf<RouteInterceptor>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -46,6 +48,14 @@ object XbotRouter {
     /** 同步分发，用于测试或必须阻塞的场景。 */
     fun routeBlocking(uri: String, context: Context? = null): RouteResult =
         runBlocking { requireDispatcher().dispatch(context, RouteRequest.of(uri), NavOptions()) }
+
+    /** 按 provider 路由取服务单例；未注册或非 PROVIDER 返回 null。调用方负责类型转换。 */
+    @Suppress("UNCHECKED_CAST")
+    fun <T> service(uri: String): T? {
+        val match = table.match(RouteRequest.of(uri).routeKey) ?: return null
+        if (match.entry.type != RouteType.PROVIDER) return null
+        return providerCache.get(match.entry.className) as T
+    }
 
     private fun requireDispatcher(): Dispatcher =
         dispatcher ?: error("XbotRouter 未初始化，请先在 Application 调用 XbotRouter.init(app)")
