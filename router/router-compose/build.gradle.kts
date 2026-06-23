@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.compose.compiler)
 }
 
 android {
@@ -10,6 +11,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+    buildFeatures { compose = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
@@ -17,6 +19,9 @@ android {
 
 dependencies {
     api(project(":router:router-runtime"))
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.runtime)
+    api(libs.androidx.navigation.compose)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
