@@ -62,8 +62,7 @@ class RouteSymbolProcessor(
             ?: emptyList()
         val fallback = ann.arguments.firstOrNull { it.name?.asString() == "fallback" }?.value as? String ?: ""
         val type = when {
-            isFunction -> "COMPOSE"
-            hostClassName != null -> "COMPOSE"
+            isFunction || hostClassName != null -> "COMPOSE"
             else -> inferTypeFromSupers(decl as KSClassDeclaration)
         }
         return Item(path, fqn, type, hostClassName, graphRoute, interceptors, fallback)
@@ -83,11 +82,11 @@ class RouteSymbolProcessor(
                 w.write("class $className : RouteRegistry {\n")
                 w.write("    override fun routes(): List<RouteEntry> = listOf(\n")
                 items.forEach { item ->
-                    val ic = item.interceptors.joinToString(", ") { "\"$it\"" }
-                    val fb = if (item.fallback.isEmpty()) "null" else "\"${item.fallback}\""
-                    val host = item.hostClassName?.let { "\"$it\"" } ?: "null"
-                    val gr = item.graphRoute?.let { "\"$it\"" } ?: "null"
-                    w.write("        RouteEntry(\"${item.pattern}\", RouteType.${item.type}, \"${item.className}\", hostClassName = $host, graphRoute = $gr, interceptorClassNames = listOf($ic), fallback = $fb),\n")
+                    val ic = item.interceptors.joinToString(", ") { "\"${it.escaped()}\"" }
+                    val fb = if (item.fallback.isEmpty()) "null" else "\"${item.fallback.escaped()}\""
+                    val host = item.hostClassName?.let { "\"${it.escaped()}\"" } ?: "null"
+                    val gr = item.graphRoute?.let { "\"${it.escaped()}\"" } ?: "null"
+                    w.write("        RouteEntry(\"${item.pattern.escaped()}\", RouteType.${item.type}, \"${item.className.escaped()}\", hostClassName = $host, graphRoute = $gr, interceptorClassNames = listOf($ic), fallback = $fb),\n")
                 }
                 w.write("    )\n")
                 w.write("}\n")
@@ -146,6 +145,8 @@ class RouteSymbolProcessor(
         "Double" -> "        t.$field = extras.getDouble(\"$key\", t.$field)\n"
         else -> "        // 不支持的类型 $typeName，跳过 $field\n"
     }
+
+    private fun String.escaped() = replace("\\", "\\\\").replace("\"", "\\\"")
 
     private fun inferTypeFromSupers(decl: KSClassDeclaration): String {
         val supers = decl.superTypes

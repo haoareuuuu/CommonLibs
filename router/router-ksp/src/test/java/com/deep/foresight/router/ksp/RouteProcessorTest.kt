@@ -66,6 +66,7 @@ class RouteProcessorTest {
         assertTrue("应为 COMPOSE 类型", text.contains("RouteType.COMPOSE"))
         assertTrue("应带 hostClassName", text.contains("hostClassName = \"demo.MainActivity\""))
         assertTrue("应带 graphRoute", text.contains("graphRoute = \"room\""))
+        assertTrue("应记录函数 className", text.contains("\"demo.RoomScreen\""))
     }
 
     private fun stubAnnotation() = SourceFile.kotlin(
