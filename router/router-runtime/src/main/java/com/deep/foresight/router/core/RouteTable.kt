@@ -3,6 +3,7 @@ package com.deep.foresight.router.core
 class RouteTable {
     private val exact = HashMap<String, RouteEntry>()
     private val patterns = ArrayList<RouteEntry>()
+    private val pendingByGroup = HashMap<String, MutableList<RouteEntry>>()
 
     data class Match(val entry: RouteEntry, val pathParams: Map<String, String>)
 
@@ -12,7 +13,28 @@ class RouteTable {
 
     fun registerAll(entries: List<RouteEntry>) = entries.forEach(::register)
 
+    /** 懒注册：按 group(host) 分桶暂存，首次 match 到该 group 才灌入索引。 */
+    fun registerLazy(entry: RouteEntry) {
+        pendingByGroup.getOrPut(groupOf(entry.pattern)) { ArrayList() }.add(entry)
+    }
+
+    fun registerAllLazy(entries: List<RouteEntry>) = entries.forEach(::registerLazy)
+
+    internal fun pendingGroups(): Set<String> = pendingByGroup.keys.toSet()
+
+    private fun loadGroupIfPending(group: String) {
+        pendingByGroup.remove(group)?.forEach { register(it) }
+    }
+
+    private fun groupOf(s: String): String {
+        val i = s.indexOf("://")
+        val rest = if (i >= 0) s.substring(i + 3) else s
+        val slash = rest.indexOf('/')
+        return if (slash >= 0) rest.substring(0, slash) else rest
+    }
+
     fun match(routeKey: String): Match? {
+        loadGroupIfPending(groupOf(routeKey))
         exact[routeKey]?.let { return Match(it, emptyMap()) }
         for (e in patterns) {
             val params = matchPattern(e.pattern, routeKey) ?: continue

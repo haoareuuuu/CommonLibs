@@ -8,7 +8,7 @@ object RouteRegistryLoader {
         classLoader: ClassLoader = RouteRegistryLoader::class.java.classLoader!!
     ) {
         ServiceLoader.load(RouteRegistry::class.java, classLoader).forEach { registry ->
-            table.registerAll(registry.routes())
+            table.registerAllLazy(registry.routes())
         }
     }
 }
