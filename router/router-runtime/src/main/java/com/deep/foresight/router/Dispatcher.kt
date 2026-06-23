@@ -19,7 +19,12 @@ class Dispatcher(
     private val globalInterceptors: List<RouteInterceptor>,
     private val interceptorStore: InterceptorStore = InterceptorStore()
 ) {
-    suspend fun dispatch(context: Context?, request: RouteRequest, options: NavOptions): RouteResult {
+    suspend fun dispatch(
+        context: Context?,
+        request: RouteRequest,
+        options: NavOptions,
+        allowFallback: Boolean = true
+    ): RouteResult {
         val match = table.match(request.routeKey) ?: return RouteResult.NotFound
         val withParams = request.withPathParams(match.pathParams)
         val perRoute = match.entry.interceptorClassNames.map { interceptorStore.get(it) }
@@ -39,6 +44,11 @@ class Dispatcher(
                 }
             }
         }
-        return chain.proceed(withParams)
+        val result = chain.proceed(withParams)
+        val fb = match.entry.fallback
+        if (result is RouteResult.Failure && allowFallback && !fb.isNullOrEmpty()) {
+            return dispatch(context, RouteRequest.of(fb), options, allowFallback = false)
+        }
+        return result
     }
 }

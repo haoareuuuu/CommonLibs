@@ -10,5 +10,6 @@ data class RouteEntry(
     val className: String,
     val hostClassName: String? = null,
     val graphRoute: String? = null,
-    val interceptorClassNames: List<String> = emptyList()
+    val interceptorClassNames: List<String> = emptyList(),
+    val fallback: String? = null
 )

@@ -20,7 +20,8 @@ class RouteSymbolProcessor(
         val pattern: String,
         val className: String,
         val type: String,
-        val interceptors: List<String>
+        val interceptors: List<String>,
+        val fallback: String
     )
 
     override fun process(resolver: Resolver): List<KSAnnotated> {
@@ -39,7 +40,8 @@ class RouteSymbolProcessor(
                 .firstOrNull { it.name?.asString() == "interceptors" }?.value as? List<*>)
                 ?.mapNotNull { (it as? com.google.devtools.ksp.symbol.KSType)?.declaration?.qualifiedName?.asString() }
                 ?: emptyList()
-            Item(path, fqn, inferType(decl), interceptors)
+            val fallback = ann.arguments.firstOrNull { it.name?.asString() == "fallback" }?.value as? String ?: ""
+            Item(path, fqn, inferType(decl), interceptors, fallback)
         }
         if (items.isEmpty()) return emptyList()
 
@@ -57,7 +59,8 @@ class RouteSymbolProcessor(
                 w.write("    override fun routes(): List<RouteEntry> = listOf(\n")
                 items.forEach { item ->
                     val ic = item.interceptors.joinToString(", ") { "\"$it\"" }
-                    w.write("        RouteEntry(\"${item.pattern}\", RouteType.${item.type}, \"${item.className}\", interceptorClassNames = listOf($ic)),\n")
+                    val fb = if (item.fallback.isEmpty()) "null" else "\"${item.fallback}\""
+                    w.write("        RouteEntry(\"${item.pattern}\", RouteType.${item.type}, \"${item.className}\", interceptorClassNames = listOf($ic), fallback = $fb),\n")
                 }
                 w.write("    )\n")
                 w.write("}\n")
