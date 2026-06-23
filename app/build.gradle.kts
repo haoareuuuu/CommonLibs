@@ -33,9 +33,13 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
-    // AGP 9 内置 Kotlin 不会自动把 KSP 生成的资源接进 java 资源合并，
-    // 显式把生成的 META-INF/services 目录加入 main 资源，使其打包/上 classpath。
-    sourceSets["main"].resources.srcDir("build/generated/ksp/debug/resources")
+    // AGP 9 内置 Kotlin 不会自动把 KSP 生成资源接进 java 资源合并，
+    // 按变体把生成的 META-INF/services 接进对应 sourceSet（debug/release 都覆盖）。
+    listOf("debug", "release").forEach { variant ->
+        sourceSets.named(variant) {
+            resources.srcDir("build/generated/ksp/$variant/resources")
+        }
+    }
 }
 
 dependencies {
