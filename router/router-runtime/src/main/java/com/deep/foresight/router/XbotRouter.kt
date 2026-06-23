@@ -9,6 +9,7 @@ import com.deep.foresight.router.adapter.NavOptions
 import com.deep.foresight.router.adapter.RouteAdapter
 import com.deep.foresight.router.core.NotFoundHandler
 import com.deep.foresight.router.core.ProviderCache
+import com.deep.foresight.router.core.RemapTable
 import com.deep.foresight.router.core.RouteEntry
 import com.deep.foresight.router.core.RouteInterceptor
 import com.deep.foresight.router.core.RouteRegistryLoader
@@ -31,6 +32,7 @@ object XbotRouter {
     private val table = RouteTable()
     private val providerCache = ProviderCache()
     private val globalInterceptors = mutableListOf<RouteInterceptor>()
+    private val remapTable = RemapTable()
     private var notFoundHandler: NotFoundHandler? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -41,7 +43,7 @@ object XbotRouter {
         TopActivityTracker.install(app)
         if (dispatcher != null) return
         RouteRegistryLoader.loadInto(table)
-        dispatcher = Dispatcher(table, adapters, globalInterceptors)
+        dispatcher = Dispatcher(table, adapters, globalInterceptors, remapTable = remapTable)
     }
 
     fun register(pattern: String, target: Class<*>, type: RouteType = RouteType.ACTIVITY) {
@@ -53,6 +55,9 @@ object XbotRouter {
     fun route(uri: String): Navigation = Navigation(uri)
 
     fun setNotFoundHandler(handler: NotFoundHandler) { notFoundHandler = handler }
+
+    /** 设置服务端下发的重映射/禁用表（动态化降级）。 */
+    fun setRemap(map: Map<String, String?>) { remapTable.set(map) }
 
     private fun handleResult(request: RouteRequest, result: RouteResult) {
         if (result is RouteResult.NotFound) notFoundHandler?.invoke(request)

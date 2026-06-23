@@ -5,6 +5,7 @@ import com.deep.foresight.router.adapter.NavOptions
 import com.deep.foresight.router.adapter.RouteAdapter
 import com.deep.foresight.router.core.InterceptorStore
 import com.deep.foresight.router.core.RealInterceptorChain
+import com.deep.foresight.router.core.RemapTable
 import com.deep.foresight.router.core.RouteInterceptor
 import com.deep.foresight.router.core.RouteRequest
 import com.deep.foresight.router.core.RouteResult
@@ -17,7 +18,8 @@ class Dispatcher(
     private val table: RouteTable,
     private val adapters: Map<RouteType, RouteAdapter>,
     private val globalInterceptors: List<RouteInterceptor>,
-    private val interceptorStore: InterceptorStore = InterceptorStore()
+    private val interceptorStore: InterceptorStore = InterceptorStore(),
+    private val remapTable: RemapTable = RemapTable()
 ) {
     suspend fun dispatch(
         context: Context?,
@@ -25,6 +27,11 @@ class Dispatcher(
         options: NavOptions,
         allowFallback: Boolean = true
     ): RouteResult {
+        when (val r = remapTable.resolve(request.routeKey)) {
+            is RemapTable.Result.Disabled -> return RouteResult.NotFound
+            is RemapTable.Result.To -> return dispatch(context, RouteRequest.of(r.uri), options, allowFallback)
+            is RemapTable.Result.None -> { /* 继续 */ }
+        }
         val match = table.match(request.routeKey) ?: return RouteResult.NotFound
         val withParams = request.withPathParams(match.pathParams)
         val perRoute = match.entry.interceptorClassNames.map { interceptorStore.get(it) }
