@@ -111,6 +111,9 @@ object XbotRouter {
         fun withFlags(value: Int) = apply { flags = flags or value }
         fun withString(key: String, value: String) = apply { extras.putString(key, value) }
         fun withInt(key: String, value: Int) = apply { extras.putInt(key, value) }
+        fun withParcelable(key: String, value: android.os.Parcelable) = apply { extras.putParcelable(key, value) }
+        fun withSerializable(key: String, value: java.io.Serializable) = apply { extras.putSerializable(key, value) }
+        fun withBundle(bundle: Bundle) = apply { extras.putAll(bundle) }
 
         fun navigation(context: Context? = null) {
             val request = RouteRequest.of(uri)
