@@ -6,7 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts.StartActivityFo
 import androidx.fragment.app.Fragment
 
 /** headless 中转 fragment：注册 ActivityResultLauncher 发起目标并回传结果，结束后移除自身。 */
-class ResultRelayFragment : Fragment() {
+class   ResultRelayFragment : Fragment() {
     var pending: Intent? = null
     var onResult: ((Int, Intent?) -> Unit)? = null
 

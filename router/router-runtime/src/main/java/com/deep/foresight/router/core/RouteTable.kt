@@ -1,5 +1,9 @@
 package com.deep.foresight.router.core
 
+/**
+ * 路由索引表。**非线程安全**，约定在主线程使用。
+ * 按 group 懒加载：注册阶段只存「目录 + loader」，首次 match 命中某 group 才实例化该组节点。
+ */
 class RouteTable {
     private val exact = HashMap<String, RouteEntry>()
     private val patterns = ArrayList<RouteEntry>()
