@@ -7,7 +7,10 @@ import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.processing.SymbolProcessor
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
+import com.google.devtools.ksp.symbol.KSDeclaration
+import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
+import com.google.devtools.ksp.symbol.KSType
 import java.io.OutputStreamWriter
 
 class RouteSymbolProcessor(
@@ -20,31 +23,53 @@ class RouteSymbolProcessor(
         val pattern: String,
         val className: String,
         val type: String,
+        val hostClassName: String?,
+        val graphRoute: String?,
         val interceptors: List<String>,
         val fallback: String
     )
 
     override fun process(resolver: Resolver): List<KSAnnotated> {
-        val symbols = resolver
+        val annotated = resolver
             .getSymbolsWithAnnotation("com.deep.foresight.router.annotation.Route")
-            .filterIsInstance<KSClassDeclaration>()
             .toList()
-        if (symbols.isEmpty()) return emptyList()
+        val classDecls = annotated.filterIsInstance<KSClassDeclaration>()
+        val funcDecls = annotated.filterIsInstance<KSFunctionDeclaration>()
+        if (classDecls.isEmpty() && funcDecls.isEmpty()) return emptyList()
 
-        val items = symbols.mapNotNull { decl ->
-            val ann = decl.annotations.firstOrNull { it.shortName.asString() == "Route" } ?: return@mapNotNull null
-            val path = ann.arguments.firstOrNull { it.name?.asString() == "path" }?.value as? String
-                ?: return@mapNotNull null
-            val fqn = decl.qualifiedName?.asString() ?: return@mapNotNull null
-            val interceptors: List<String> = (ann.arguments
-                .firstOrNull { it.name?.asString() == "interceptors" }?.value as? List<*>)
-                ?.mapNotNull { (it as? com.google.devtools.ksp.symbol.KSType)?.declaration?.qualifiedName?.asString() }
-                ?: emptyList()
-            val fallback = ann.arguments.firstOrNull { it.name?.asString() == "fallback" }?.value as? String ?: ""
-            Item(path, fqn, inferType(decl), interceptors, fallback)
+        val items = buildList {
+            classDecls.forEach { decl -> buildItem(decl, isFunction = false)?.let(::add) }
+            funcDecls.forEach { decl -> buildItem(decl, isFunction = true)?.let(::add) }
         }
-        if (items.isEmpty()) return emptyList()
+        if (items.isNotEmpty()) writeRegistry(items)
 
+        writeParamInjectors(resolver)
+        return emptyList()
+    }
+
+    private fun buildItem(decl: KSDeclaration, isFunction: Boolean): Item? {
+        val ann = decl.annotations.firstOrNull { it.shortName.asString() == "Route" } ?: return null
+        val path = ann.arguments.firstOrNull { it.name?.asString() == "path" }?.value as? String ?: return null
+        val fqn = decl.qualifiedName?.asString() ?: return null
+        val hostType = ann.arguments.firstOrNull { it.name?.asString() == "host" }?.value as? KSType
+        val hostFqn = hostType?.declaration?.qualifiedName?.asString()
+        val hostClassName = if (hostFqn == null || hostFqn == "kotlin.Unit") null else hostFqn
+        val graphRoute = (ann.arguments.firstOrNull { it.name?.asString() == "graphRoute" }?.value as? String)
+            ?.takeIf { it.isNotEmpty() }
+        val interceptors: List<String> = (ann.arguments
+            .firstOrNull { it.name?.asString() == "interceptors" }?.value as? List<*>)
+            ?.mapNotNull { (it as? KSType)?.declaration?.qualifiedName?.asString() }
+            ?: emptyList()
+        val fallback = ann.arguments.firstOrNull { it.name?.asString() == "fallback" }?.value as? String ?: ""
+        val type = when {
+            isFunction -> "COMPOSE"
+            hostClassName != null -> "COMPOSE"
+            else -> inferTypeFromSupers(decl as KSClassDeclaration)
+        }
+        return Item(path, fqn, type, hostClassName, graphRoute, interceptors, fallback)
+    }
+
+    private fun writeRegistry(items: List<Item>) {
         val moduleId = options["routerModuleId"] ?: "App"
         val className = "Router_${moduleId}_Registry"
         val pkg = "com.deep.foresight.router.generated"
@@ -60,7 +85,9 @@ class RouteSymbolProcessor(
                 items.forEach { item ->
                     val ic = item.interceptors.joinToString(", ") { "\"$it\"" }
                     val fb = if (item.fallback.isEmpty()) "null" else "\"${item.fallback}\""
-                    w.write("        RouteEntry(\"${item.pattern}\", RouteType.${item.type}, \"${item.className}\", interceptorClassNames = listOf($ic), fallback = $fb),\n")
+                    val host = item.hostClassName?.let { "\"$it\"" } ?: "null"
+                    val gr = item.graphRoute?.let { "\"$it\"" } ?: "null"
+                    w.write("        RouteEntry(\"${item.pattern}\", RouteType.${item.type}, \"${item.className}\", hostClassName = $host, graphRoute = $gr, interceptorClassNames = listOf($ic), fallback = $fb),\n")
                 }
                 w.write("    )\n")
                 w.write("}\n")
@@ -74,8 +101,9 @@ class RouteSymbolProcessor(
         ).use { os ->
             OutputStreamWriter(os, Charsets.UTF_8).use { it.write("$pkg.$className\n") }
         }
+    }
 
-        // ---- @Param 注入器生成 ----
+    private fun writeParamInjectors(resolver: Resolver) {
         val paramProps = resolver
             .getSymbolsWithAnnotation("com.deep.foresight.router.annotation.Param")
             .filterIsInstance<KSPropertyDeclaration>()
@@ -107,8 +135,6 @@ class RouteSymbolProcessor(
                 }
             }
         }
-
-        return emptyList()
     }
 
     private fun readerLine(field: String, key: String, typeName: String): String = when (typeName) {
@@ -121,7 +147,7 @@ class RouteSymbolProcessor(
         else -> "        // 不支持的类型 $typeName，跳过 $field\n"
     }
 
-    private fun inferType(decl: KSClassDeclaration): String {
+    private fun inferTypeFromSupers(decl: KSClassDeclaration): String {
         val supers = decl.superTypes
             .mapNotNull { it.resolve().declaration.qualifiedName?.asString() }
             .toList()

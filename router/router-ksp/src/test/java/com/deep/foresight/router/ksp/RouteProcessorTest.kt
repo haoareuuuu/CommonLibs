@@ -40,6 +40,34 @@ class RouteProcessorTest {
         assertTrue(text.contains("fallback = \"app://web\""))
     }
 
+    @Test fun generates_compose_entry_for_function_target() {
+        val src = SourceFile.kotlin(
+            "ComposeSample.kt",
+            """
+            package demo
+            import com.deep.foresight.router.annotation.Route
+            class MainActivity
+            @Route(path = "app://live/room", host = MainActivity::class, graphRoute = "room")
+            fun RoomScreen() {}
+            """.trimIndent()
+        )
+        val compilation = com.tschuchort.compiletesting.KotlinCompilation().apply {
+            sources = listOf(src, stubAnnotation())
+            useKsp2()
+            symbolProcessorProviders = mutableListOf(RouteSymbolProcessorProvider())
+            kspProcessorOptions = mutableMapOf("routerModuleId" to "Compose")
+            inheritClassPath = true
+        }
+        compilation.compile()
+        val generated = File(compilation.kspSourcesDir, "kotlin")
+            .walkTopDown().firstOrNull { it.name == "Router_Compose_Registry.kt" }
+        assertTrue("应生成 Router_Compose_Registry.kt（函数目标也要被处理）", generated != null)
+        val text = generated!!.readText()
+        assertTrue("应为 COMPOSE 类型", text.contains("RouteType.COMPOSE"))
+        assertTrue("应带 hostClassName", text.contains("hostClassName = \"demo.MainActivity\""))
+        assertTrue("应带 graphRoute", text.contains("graphRoute = \"room\""))
+    }
+
     private fun stubAnnotation() = SourceFile.kotlin(
         "RouteAnno.kt",
         """
