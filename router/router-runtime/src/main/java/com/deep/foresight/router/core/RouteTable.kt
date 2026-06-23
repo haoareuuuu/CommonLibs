@@ -3,7 +3,7 @@ package com.deep.foresight.router.core
 class RouteTable {
     private val exact = HashMap<String, RouteEntry>()
     private val patterns = ArrayList<RouteEntry>()
-    private val pendingByGroup = HashMap<String, MutableList<RouteEntry>>()
+    private val pendingGroupLoaders = HashMap<String, MutableList<() -> List<RouteEntry>>>()
 
     data class Match(val entry: RouteEntry, val pathParams: Map<String, String>)
 
@@ -13,17 +13,15 @@ class RouteTable {
 
     fun registerAll(entries: List<RouteEntry>) = entries.forEach(::register)
 
-    /** 懒注册：按 group(host) 分桶暂存，首次 match 到该 group 才灌入索引。 */
-    fun registerLazy(entry: RouteEntry) {
-        pendingByGroup.getOrPut(groupOf(entry.pattern)) { ArrayList() }.add(entry)
+    /** 懒注册：按 group 暂存「能产出该组节点的 loader」，首次 match 命中该 group 才调用 loader 灌入索引。 */
+    fun registerLazyGroup(group: String, loader: () -> List<RouteEntry>) {
+        pendingGroupLoaders.getOrPut(group) { ArrayList() }.add(loader)
     }
 
-    fun registerAllLazy(entries: List<RouteEntry>) = entries.forEach(::registerLazy)
-
-    internal fun pendingGroups(): Set<String> = pendingByGroup.keys.toSet()
+    internal fun pendingGroups(): Set<String> = pendingGroupLoaders.keys.toSet()
 
     private fun loadGroupIfPending(group: String) {
-        pendingByGroup.remove(group)?.forEach { register(it) }
+        pendingGroupLoaders.remove(group)?.forEach { loader -> loader().forEach(::register) }
     }
 
     private fun groupOf(s: String): String {

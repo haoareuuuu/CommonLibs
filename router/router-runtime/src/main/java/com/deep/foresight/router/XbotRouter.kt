@@ -12,7 +12,7 @@ import com.deep.foresight.router.core.ProviderCache
 import com.deep.foresight.router.core.RemapTable
 import com.deep.foresight.router.core.RouteEntry
 import com.deep.foresight.router.core.RouteInterceptor
-import com.deep.foresight.router.core.RouteRegistryLoader
+import com.deep.foresight.router.core.RouteRootLoader
 import com.deep.foresight.router.core.RouteRequest
 import com.deep.foresight.router.core.RouteResult
 import com.deep.foresight.router.core.RouteTable
@@ -42,7 +42,7 @@ object XbotRouter {
         // tracker 总是绑定当前 app（install 幂等）；注册表只聚合一次。
         TopActivityTracker.install(app)
         if (dispatcher != null) return
-        RouteRegistryLoader.loadInto(table)
+        RouteRootLoader.loadInto(table)
         dispatcher = Dispatcher(table, adapters, globalInterceptors, remapTable = remapTable)
     }
 
