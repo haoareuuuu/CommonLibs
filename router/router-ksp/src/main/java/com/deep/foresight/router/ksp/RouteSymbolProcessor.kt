@@ -41,7 +41,7 @@ class RouteSymbolProcessor(
             classDecls.forEach { decl -> buildItem(decl, isFunction = false)?.let(::add) }
             funcDecls.forEach { decl -> buildItem(decl, isFunction = true)?.let(::add) }
         }
-        if (items.isNotEmpty()) writeRegistry(items)
+        if (items.isNotEmpty()) writeRootAndGroups(items)
 
         writeParamInjectors(resolver)
         return emptyList()
@@ -68,25 +68,45 @@ class RouteSymbolProcessor(
         return Item(path, fqn, type, hostClassName, graphRoute, interceptors, fallback)
     }
 
-    private fun writeRegistry(items: List<Item>) {
+    private fun writeRootAndGroups(items: List<Item>) {
         val moduleId = options["routerModuleId"] ?: "App"
-        val className = "Router_${moduleId}_Registry"
         val pkg = "com.deep.foresight.router.generated"
+        val byGroup: Map<String, List<Item>> = items.groupBy { groupOf(it.pattern) }
+        val groupClassByGroup = LinkedHashMap<String, String>()
 
-        codeGenerator.createNewFile(Dependencies(false), pkg, className, "kt").use { os ->
+        byGroup.forEach { (group, groupItems) ->
+            val groupClass = "Router_${moduleId}_${sanitizeGroup(group)}_Group"
+            groupClassByGroup[group] = "$pkg.$groupClass"
+            codeGenerator.createNewFile(Dependencies(false), pkg, groupClass, "kt").use { os ->
+                OutputStreamWriter(os, Charsets.UTF_8).use { w ->
+                    w.write("package $pkg\n\n")
+                    w.write("import com.deep.foresight.router.core.RouteEntry\n")
+                    w.write("import com.deep.foresight.router.core.RouteGroup\n")
+                    w.write("import com.deep.foresight.router.core.RouteType\n\n")
+                    w.write("class $groupClass : RouteGroup {\n")
+                    w.write("    override fun routes(): List<RouteEntry> = listOf(\n")
+                    groupItems.forEach { item ->
+                        val ic = item.interceptors.joinToString(", ") { "\"${it.escaped()}\"" }
+                        val fb = if (item.fallback.isEmpty()) "null" else "\"${item.fallback.escaped()}\""
+                        val host = item.hostClassName?.let { "\"${it.escaped()}\"" } ?: "null"
+                        val gr = item.graphRoute?.let { "\"${it.escaped()}\"" } ?: "null"
+                        w.write("        RouteEntry(\"${item.pattern.escaped()}\", RouteType.${item.type}, \"${item.className.escaped()}\", hostClassName = $host, graphRoute = $gr, interceptorClassNames = listOf($ic), fallback = $fb),\n")
+                    }
+                    w.write("    )\n")
+                    w.write("}\n")
+                }
+            }
+        }
+
+        val rootClass = "Router_${moduleId}_Root"
+        codeGenerator.createNewFile(Dependencies(false), pkg, rootClass, "kt").use { os ->
             OutputStreamWriter(os, Charsets.UTF_8).use { w ->
                 w.write("package $pkg\n\n")
-                w.write("import com.deep.foresight.router.core.RouteEntry\n")
-                w.write("import com.deep.foresight.router.core.RouteRegistry\n")
-                w.write("import com.deep.foresight.router.core.RouteType\n\n")
-                w.write("class $className : RouteRegistry {\n")
-                w.write("    override fun routes(): List<RouteEntry> = listOf(\n")
-                items.forEach { item ->
-                    val ic = item.interceptors.joinToString(", ") { "\"${it.escaped()}\"" }
-                    val fb = if (item.fallback.isEmpty()) "null" else "\"${item.fallback.escaped()}\""
-                    val host = item.hostClassName?.let { "\"${it.escaped()}\"" } ?: "null"
-                    val gr = item.graphRoute?.let { "\"${it.escaped()}\"" } ?: "null"
-                    w.write("        RouteEntry(\"${item.pattern.escaped()}\", RouteType.${item.type}, \"${item.className.escaped()}\", hostClassName = $host, graphRoute = $gr, interceptorClassNames = listOf($ic), fallback = $fb),\n")
+                w.write("import com.deep.foresight.router.core.RouteRoot\n\n")
+                w.write("class $rootClass : RouteRoot {\n")
+                w.write("    override fun groups(): Map<String, String> = mapOf(\n")
+                groupClassByGroup.forEach { (group, fqn) ->
+                    w.write("        \"${group.escaped()}\" to \"${fqn.escaped()}\",\n")
                 }
                 w.write("    )\n")
                 w.write("}\n")
@@ -95,12 +115,22 @@ class RouteSymbolProcessor(
 
         codeGenerator.createNewFileByPath(
             Dependencies(false),
-            "META-INF/services/com.deep.foresight.router.core.RouteRegistry",
+            "META-INF/services/com.deep.foresight.router.core.RouteRoot",
             ""
         ).use { os ->
-            OutputStreamWriter(os, Charsets.UTF_8).use { it.write("$pkg.$className\n") }
+            OutputStreamWriter(os, Charsets.UTF_8).use { it.write("$pkg.$rootClass\n") }
         }
     }
+
+    private fun groupOf(pattern: String): String {
+        val i = pattern.indexOf("://")
+        val rest = if (i >= 0) pattern.substring(i + 3) else pattern
+        val slash = rest.indexOf('/')
+        return if (slash >= 0) rest.substring(0, slash) else rest
+    }
+
+    private fun sanitizeGroup(group: String): String =
+        group.map { if (it.isLetterOrDigit() || it == '_') it else '_' }.joinToString("").ifEmpty { "root" }
 
     private fun writeParamInjectors(resolver: Resolver) {
         val paramProps = resolver

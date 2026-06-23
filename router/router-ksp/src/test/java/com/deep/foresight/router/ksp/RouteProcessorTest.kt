@@ -10,7 +10,7 @@ import org.junit.Test
 import java.io.File
 
 class RouteProcessorTest {
-    @Test fun generates_registry_with_route_entry() {
+    @Test fun generates_root_and_group_with_route_entry() {
         val src = SourceFile.kotlin(
             "Sample.kt",
             """
@@ -29,18 +29,22 @@ class RouteProcessorTest {
             inheritClassPath = true
         }
         compilation.compile()
-        val generated = File(compilation.kspSourcesDir, "kotlin")
-            .walkTopDown().firstOrNull { it.name == "Router_Demo_Registry.kt" }
-        assertTrue("应生成 Router_Demo_Registry.kt", generated != null)
-        val text = generated!!.readText()
-        assertTrue(text.contains("app://live/room"))
-        assertTrue(text.contains("com.deep.foresight.router.core.RouteRegistry"))
-        assertTrue(text.contains("interceptorClassNames"))
-        assertTrue(text.contains("demo.LoginGuard"))
-        assertTrue(text.contains("fallback = \"app://web\""))
+        val genDir = File(compilation.kspSourcesDir, "kotlin")
+        val group = genDir.walkTopDown().firstOrNull { it.name == "Router_Demo_live_Group.kt" }
+        val root = genDir.walkTopDown().firstOrNull { it.name == "Router_Demo_Root.kt" }
+        assertTrue("应生成 Router_Demo_live_Group.kt", group != null)
+        assertTrue("应生成 Router_Demo_Root.kt", root != null)
+        val g = group!!.readText()
+        assertTrue(g.contains(": RouteGroup"))
+        assertTrue(g.contains("app://live/room"))
+        assertTrue(g.contains("demo.LoginGuard"))
+        assertTrue(g.contains("fallback = \"app://web\""))
+        val r = root!!.readText()
+        assertTrue(r.contains(": RouteRoot"))
+        assertTrue(r.contains("\"live\" to \"com.deep.foresight.router.generated.Router_Demo_live_Group\""))
     }
 
-    @Test fun generates_compose_entry_for_function_target() {
+    @Test fun generates_compose_entry_in_group() {
         val src = SourceFile.kotlin(
             "ComposeSample.kt",
             """
@@ -59,14 +63,14 @@ class RouteProcessorTest {
             inheritClassPath = true
         }
         compilation.compile()
-        val generated = File(compilation.kspSourcesDir, "kotlin")
-            .walkTopDown().firstOrNull { it.name == "Router_Compose_Registry.kt" }
-        assertTrue("应生成 Router_Compose_Registry.kt（函数目标也要被处理）", generated != null)
-        val text = generated!!.readText()
-        assertTrue("应为 COMPOSE 类型", text.contains("RouteType.COMPOSE"))
-        assertTrue("应带 hostClassName", text.contains("hostClassName = \"demo.MainActivity\""))
-        assertTrue("应带 graphRoute", text.contains("graphRoute = \"room\""))
-        assertTrue("应记录函数 className", text.contains("\"demo.RoomScreen\""))
+        val genDir = File(compilation.kspSourcesDir, "kotlin")
+        val group = genDir.walkTopDown().firstOrNull { it.name == "Router_Compose_live_Group.kt" }
+        assertTrue("应生成 Router_Compose_live_Group.kt", group != null)
+        val g = group!!.readText()
+        assertTrue("应为 COMPOSE 类型", g.contains("RouteType.COMPOSE"))
+        assertTrue("应带 hostClassName", g.contains("hostClassName = \"demo.MainActivity\""))
+        assertTrue("应带 graphRoute", g.contains("graphRoute = \"room\""))
+        assertTrue("应记录函数 className", g.contains("\"demo.RoomScreen\""))
     }
 
     private fun stubAnnotation() = SourceFile.kotlin(
