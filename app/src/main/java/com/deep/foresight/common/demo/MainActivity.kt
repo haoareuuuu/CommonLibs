@@ -112,6 +112,11 @@ class MainActivity : AppCompatActivity() {
         "15. 外部深链（模拟 VIEW Intent）" to {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("app://demo/kotlin/99?name=deeplink")))
         },
+        "16. 复杂对象传递（withObject + @Param 自动注入）" to {
+            val user = DemoUser("Ada", 30, listOf("vip", "beta"))
+            DemoState.log("[Object] 发送 user = $user")
+            XbotRouter.route("app://demo/object").withObject("user", user).navigation(this)
+        },
         "清空日志" to { DemoState.clear() }
     )
 }

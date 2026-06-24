@@ -32,6 +32,7 @@
         <activity android:name=".demo.WebActivity" android:exported="false" />
         <activity android:name=".demo.compose.ComposeHostActivity" android:exported="false" />
         <activity android:name=".demo.DemoTargetActivity" android:exported="false" />
+        <activity android:name=".demo.ObjectTargetActivity" android:exported="false" />
 
         <activity
             android:name="com.deep.foresight.router.deeplink.RouterDeepLinkActivity"
