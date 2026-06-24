@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.compose.compiler)
+    id("maven-publish")
 }
 
 android {
@@ -15,6 +16,11 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
+    publishing {
+        singleVariant("release") {
+            withSourcesJar()
+        }
+    }
 }
 
 dependencies {
@@ -25,4 +31,27 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+}
+
+afterEvaluate {
+    publishing {
+        publications {
+            create<MavenPublication>("release") {
+                from(components["release"])
+                groupId = "com.deep.foresight.common"
+                artifactId = "router-compose"
+                version = "1.0.0"
+            }
+        }
+        repositories {
+            maven {
+                url = uri("https://nexus.xbotgo.cn/repository/maven-releases/")
+                isAllowInsecureProtocol = true
+                credentials {
+                    username = "develop"
+                    password = "xvy+o>Pjw8~RHs?o,zB>"
+                }
+            }
+        }
+    }
 }

@@ -1,10 +1,12 @@
 plugins {
     kotlin("jvm")
+    id("maven-publish")
 }
 
 java {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
+    withSourcesJar()
 }
 
 kotlin {
@@ -24,5 +26,28 @@ dependencies {
 tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileTestKotlin") {
     compilerOptions {
         optIn.add("org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi")
+    }
+}
+
+afterEvaluate {
+    publishing {
+        publications {
+            create<MavenPublication>("release") {
+                from(components["java"])
+                groupId = "com.deep.foresight.common"
+                artifactId = "router-ksp"
+                version = "1.0.0"
+            }
+        }
+        repositories {
+            maven {
+                url = uri("https://nexus.xbotgo.cn/repository/maven-releases/")
+                isAllowInsecureProtocol = true
+                credentials {
+                    username = "develop"
+                    password = "xvy+o>Pjw8~RHs?o,zB>"
+                }
+            }
+        }
     }
 }

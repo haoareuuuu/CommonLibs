@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
+    id("maven-publish")
 }
 
 android {
@@ -9,6 +10,7 @@ android {
     defaultConfig {
         minSdk = 24
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        consumerProguardFiles("consumer-rules.pro")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
@@ -16,6 +18,11 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
+    }
+    publishing {
+        singleVariant("release") {
+            withSourcesJar()
+        }
     }
 }
 
@@ -29,4 +36,27 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.appcompat)
+}
+
+afterEvaluate {
+    publishing {
+        publications {
+            create<MavenPublication>("release") {
+                from(components["release"])
+                groupId = "com.deep.foresight.common"
+                artifactId = "router-runtime"
+                version = "1.0.0"
+            }
+        }
+        repositories {
+            maven {
+                url = uri("https://nexus.xbotgo.cn/repository/maven-releases/")
+                isAllowInsecureProtocol = true
+                credentials {
+                    username = "develop"
+                    password = "xvy+o>Pjw8~RHs?o,zB>"
+                }
+            }
+        }
+    }
 }
