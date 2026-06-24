@@ -149,6 +149,9 @@ class RouteSymbolProcessor(
                     w.write("import android.os.Bundle\n")
                     w.write("import com.deep.foresight.router.ParamInjector\n\n")
                     w.write("class ${ownerSimple}_ParamInjector : ParamInjector {\n")
+                    // Parcelable/Serializable 字段走 Bundle.getParcelable/getSerializable，
+                    // 这两个无 Class 参数的重载在 API 33+ 标记 deprecated；统一压告警避免污染接入方构建。
+                    w.write("    @Suppress(\"DEPRECATION\")\n")
                     w.write("    override fun inject(target: Any, extras: Bundle?) {\n")
                     w.write("        if (extras == null) return\n")
                     w.write("        val t = target as $ownerFqn\n")

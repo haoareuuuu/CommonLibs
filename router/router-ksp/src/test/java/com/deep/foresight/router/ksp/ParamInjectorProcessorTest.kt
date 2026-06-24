@@ -70,6 +70,7 @@ class ParamInjectorProcessorTest {
         assertTrue("Parcelable 分支", text.contains("getParcelable<demo.Addr>(\"addr\")"))
         assertTrue("Serializable 分支", text.contains("getSerializable(\"meta\") as? demo.Meta"))
         assertTrue("POJO 分支", text.contains("deserializeParam(j, demo.Profile::class.java)"))
+        assertTrue("压 Parcelable/Serializable 的 deprecation 告警", text.contains("@Suppress(\"DEPRECATION\")"))
     }
 
     private fun stubParcelable() = SourceFile.kotlin(
