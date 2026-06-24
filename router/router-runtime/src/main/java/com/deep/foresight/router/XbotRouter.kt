@@ -124,6 +124,17 @@ object XbotRouter {
         fun withSerializable(key: String, value: java.io.Serializable) = apply { extras.putSerializable(key, value) }
         fun withBundle(bundle: Bundle) = apply { extras.putAll(bundle) }
 
+        /**
+         * 将任意对象序列化为 JSON 字符串后存入 extras。
+         * 须在调用前通过 [XbotRouter.setSerializationService] 注册序列化服务，否则抛 [IllegalStateException]。
+         */
+        fun withObject(key: String, value: Any) = apply {
+            // Navigation 是 XbotRouter object 的内部类，可直接读私有 serializationService。
+            val svc = serializationService
+                ?: error("SerializationService 未注册，无法 withObject(\"$key\")")
+            extras.putString(key, svc.toJson(value))
+        }
+
         fun navigation(context: Context? = null) {
             val request = RouteRequest.of(uri)
             val options = NavOptions(flags, extras)
