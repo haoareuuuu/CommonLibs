@@ -8,6 +8,7 @@ import com.deep.foresight.router.adapter.FragmentAdapter
 import com.deep.foresight.router.adapter.NavOptions
 import com.deep.foresight.router.adapter.RouteAdapter
 import com.deep.foresight.router.core.NotFoundHandler
+import com.deep.foresight.router.core.SerializationService
 import com.deep.foresight.router.core.ProviderCache
 import com.deep.foresight.router.core.RemapTable
 import com.deep.foresight.router.core.RouteEntry
@@ -34,6 +35,7 @@ object XbotRouter {
     private val globalInterceptors = mutableListOf<RouteInterceptor>()
     private val remapTable = RemapTable()
     private var notFoundHandler: NotFoundHandler? = null
+    @Volatile private var serializationService: SerializationService? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     @Volatile private var dispatcher: Dispatcher? = null
@@ -58,6 +60,13 @@ object XbotRouter {
 
     /** 设置服务端下发的重映射/禁用表（动态化降级）。 */
     fun setRemap(map: Map<String, String?>) { remapTable.set(map) }
+
+    /** 注册（或传 null 注销）序列化服务，用于 @Param 复杂类型注入与 withObject。 */
+    fun setSerializationService(svc: SerializationService?) { serializationService = svc }
+
+    /** 供生成的 ParamInjector 调用：JSON→对象；未注册 service 或失败返回 null。 */
+    fun <T> deserializeParam(json: String, clazz: Class<T>): T? =
+        serializationService?.parseObject(json, clazz)
 
     private fun handleResult(request: RouteRequest, result: RouteResult) {
         if (result is RouteResult.NotFound) notFoundHandler?.invoke(request)
