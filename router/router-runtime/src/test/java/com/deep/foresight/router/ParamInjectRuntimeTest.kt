@@ -3,6 +3,7 @@ package com.deep.foresight.router
 import android.os.Bundle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -55,6 +56,9 @@ class FakeSerializationService : SerializationService {
 
 @RunWith(RobolectricTestRunner::class)
 class ParamInjectRuntimeTest {
+    // XbotRouter 是单例，逐测试复位序列化服务，避免跨测试状态泄漏。
+    @Before fun resetService() { XbotRouter.setSerializationService(null) }
+
     @Test fun inject_reads_values_via_generated_injector() {
         val target = InjectTarget()
         val extras = Bundle().apply { putString("id", "abc"); putInt("count", 7) }
