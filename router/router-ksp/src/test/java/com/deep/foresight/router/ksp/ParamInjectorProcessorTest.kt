@@ -38,6 +38,48 @@ class ParamInjectorProcessorTest {
         assertTrue(text.contains("getInt(\"count\""))
     }
 
+    @Test fun generates_complex_type_readers() {
+        val src = SourceFile.kotlin(
+            "Full.kt",
+            """
+            package demo
+            import com.deep.foresight.router.annotation.Route
+            import com.deep.foresight.router.annotation.Param
+            class Addr(val city: String) : android.os.Parcelable
+            class Meta(val k: String) : java.io.Serializable
+            class Profile(val nick: String)
+            @Route("app://user/full")
+            class FullActivity {
+                @JvmField @Param var addr: Addr? = null
+                @JvmField @Param var meta: Meta? = null
+                @JvmField @Param var profile: Profile? = null
+            }
+            """.trimIndent()
+        )
+        val compilation = com.tschuchort.compiletesting.KotlinCompilation().apply {
+            sources = listOf(src, stubAnnotations(), stubParcelable())
+            useKsp2()
+            symbolProcessorProviders = mutableListOf(RouteSymbolProcessorProvider())
+            inheritClassPath = true
+        }
+        compilation.compile()
+        val gen = File(compilation.kspSourcesDir, "kotlin")
+            .walkTopDown().firstOrNull { it.name == "FullActivity_ParamInjector.kt" }
+        assertTrue("应生成 FullActivity_ParamInjector.kt", gen != null)
+        val text = gen!!.readText()
+        assertTrue("Parcelable 分支", text.contains("getParcelable<demo.Addr>(\"addr\")"))
+        assertTrue("Serializable 分支", text.contains("getSerializable(\"meta\") as? demo.Meta"))
+        assertTrue("POJO 分支", text.contains("deserializeParam(j, demo.Profile::class.java)"))
+    }
+
+    private fun stubParcelable() = SourceFile.kotlin(
+        "AndroidStub.kt",
+        """
+        package android.os
+        interface Parcelable
+        """.trimIndent()
+    )
+
     private fun stubAnnotations() = SourceFile.kotlin(
         "RouterAnno.kt",
         """

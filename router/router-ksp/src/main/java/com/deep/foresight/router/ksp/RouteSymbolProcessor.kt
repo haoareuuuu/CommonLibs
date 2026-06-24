@@ -1,5 +1,6 @@
 package com.deep.foresight.router.ksp
 
+import com.google.devtools.ksp.getAllSuperTypes
 import com.google.devtools.ksp.processing.CodeGenerator
 import com.google.devtools.ksp.processing.Dependencies
 import com.google.devtools.ksp.processing.KSPLogger
@@ -156,8 +157,7 @@ class RouteSymbolProcessor(
                         val ann = p.annotations.first { it.shortName.asString() == "Param" }
                         val keyArg = ann.arguments.firstOrNull { it.name?.asString() == "name" }?.value as? String
                         val key = if (keyArg.isNullOrEmpty()) field else keyArg
-                        val typeName = p.type.resolve().declaration.simpleName.asString()
-                        w.write(readerLine(field, key, typeName))
+                        w.write(readerLine(field, key, p.type.resolve()))
                     }
                     w.write("    }\n")
                     w.write("}\n")
@@ -166,14 +166,33 @@ class RouteSymbolProcessor(
         }
     }
 
-    private fun readerLine(field: String, key: String, typeName: String): String = when (typeName) {
+    private fun readerLine(field: String, key: String, type: KSType): String {
+        val decl = type.declaration
+        basicReaderLine(field, key, decl.simpleName.asString())?.let { return it }
+        val fqn = decl.qualifiedName?.asString() ?: decl.simpleName.asString()
+        val supers: Set<String> = (decl as? KSClassDeclaration)
+            ?.getAllSuperTypes()
+            ?.mapNotNull { it.declaration.qualifiedName?.asString() }
+            ?.toSet()
+            ?: emptySet()
+        return when {
+            "android.os.Parcelable" in supers ->
+                "        (extras.getParcelable<$fqn>(\"$key\"))?.let { t.$field = it }\n"
+            "java.io.Serializable" in supers ->
+                "        (extras.getSerializable(\"$key\") as? $fqn)?.let { t.$field = it }\n"
+            else ->
+                "        extras.getString(\"$key\")?.let { j -> com.deep.foresight.router.XbotRouter.deserializeParam(j, $fqn::class.java)?.let { t.$field = it } }\n"
+        }
+    }
+
+    private fun basicReaderLine(field: String, key: String, typeName: String): String? = when (typeName) {
         "String" -> "        extras.getString(\"$key\")?.let { t.$field = it }\n"
         "Int" -> "        t.$field = extras.getInt(\"$key\", t.$field)\n"
         "Long" -> "        t.$field = extras.getLong(\"$key\", t.$field)\n"
         "Boolean" -> "        t.$field = extras.getBoolean(\"$key\", t.$field)\n"
         "Float" -> "        t.$field = extras.getFloat(\"$key\", t.$field)\n"
         "Double" -> "        t.$field = extras.getDouble(\"$key\", t.$field)\n"
-        else -> "        // 不支持的类型 $typeName，跳过 $field\n"
+        else -> null
     }
 
     private fun String.escaped() = replace("\\", "\\\\").replace("\"", "\\\"")
