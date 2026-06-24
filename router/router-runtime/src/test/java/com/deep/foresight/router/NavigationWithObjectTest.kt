@@ -5,6 +5,7 @@ import com.deep.foresight.router.core.SerializationService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.fail
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -23,6 +24,9 @@ class WithObjFakeService : SerializationService {
 
 @RunWith(RobolectricTestRunner::class)
 class NavigationWithObjectTest {
+    // XbotRouter 是单例，逐测试复位序列化服务，避免泄漏到其它测试类。
+    @Before fun resetService() { XbotRouter.setSerializationService(null) }
+
     @Test fun withObject_serializes_into_extras_string() {
         XbotRouter.init(RuntimeEnvironment.getApplication())
         XbotRouter.setSerializationService(WithObjFakeService())
