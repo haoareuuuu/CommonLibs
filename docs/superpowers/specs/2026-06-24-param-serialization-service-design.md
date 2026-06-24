@@ -51,12 +51,18 @@ interface SerializationService {
 ```kotlin
 @Volatile private var serializationService: SerializationService? = null
 
-fun setSerializationService(svc: SerializationService) { serializationService = svc }
+/** 注册（或传 null 注销）序列化服务。 */
+fun setSerializationService(svc: SerializationService?) { serializationService = svc }
 
-internal val serialization: SerializationService? get() = serializationService
+/** 供生成的 ParamInjector 调用：JSON→对象；未注册 service 或失败返回 null。 */
+fun <T> deserializeParam(json: String, clazz: Class<T>): T? =
+    serializationService?.parseObject(json, clazz)
 ```
 
-`serialization` 为 `internal`，供同模块的 `Navigation` 与（全限定名引用的）生成代码读取。
+注意：生成的 `ParamInjector` 位于业务模块（如 `:app`），与 router-runtime 是不同的
+Gradle 编译模块，**无法访问 `internal` 成员**。因此对外暴露 public 的 `deserializeParam`
+供生成代码按全限定名调用，`serializationService` 字段本身保持 private。
+`setSerializationService` 接受 null 以支持注销与测试复位。
 
 ### 3. 发送侧 `Navigation.withObject`
 
@@ -64,7 +70,8 @@ internal val serialization: SerializationService? get() = serializationService
 
 ```kotlin
 fun withObject(key: String, value: Any) = apply {
-    val svc = XbotRouter.serialization
+    // Navigation 是 XbotRouter object 的内部类，可直接读私有字段。
+    val svc = serializationService
         ?: error("SerializationService 未注册，无法 withObject(\"$key\")")
     extras.putString(key, svc.toJson(value))
 }
@@ -86,7 +93,7 @@ fun withObject(key: String, value: Any) = apply {
 | 6 种基础类型 + String | 现状不变 |
 | 实现 `android.os.Parcelable` | `(extras.getParcelable<Fqn>("key"))?.let { t.field = it }` |
 | 实现 `java.io.Serializable` | `(extras.getSerializable("key") as? Fqn)?.let { t.field = it }` |
-| 其它 POJO | `extras.getString("key")?.let { j -> com.deep.foresight.router.XbotRouter.serialization?.parseObject(j, Fqn::class.java)?.let { t.field = it } }` |
+| 其它 POJO | `extras.getString("key")?.let { j -> com.deep.foresight.router.XbotRouter.deserializeParam(j, Fqn::class.java)?.let { t.field = it } }` |
 
 判定顺序：先基础类型 → Parcelable → Serializable → POJO（兜底）。
 `Fqn` 为字段类型的全限定名。生成代码以全限定名引用 `com.deep.foresight.router.XbotRouter`，
