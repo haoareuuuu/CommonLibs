@@ -125,7 +125,10 @@ object XbotRouter {
         fun withBundle(bundle: Bundle) = apply { extras.putAll(bundle) }
 
         /**
-         * 将任意对象序列化为 JSON 字符串后存入 extras。
+         * 将**普通 POJO** 序列化为 JSON 字符串后存入 extras（以 String 形式传递）。
+         * 目标字段须为普通对象类型，由注入侧 [deserializeParam] 反序列化还原。
+         * 若目标字段是 Parcelable/Serializable 类型，请改用 [withParcelable]/[withSerializable]——
+         * 它们走原生传递；用 withObject 存成 String 会导致注入侧 getParcelable/getSerializable 取到 null。
          * 须在调用前通过 [XbotRouter.setSerializationService] 注册序列化服务，否则抛 [IllegalStateException]。
          */
         fun withObject(key: String, value: Any) = apply {
