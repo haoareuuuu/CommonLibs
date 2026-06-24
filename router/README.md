@@ -8,7 +8,7 @@ XbotGo 自建的通用 Android URL 路由库。统一 `scheme://host/path?query`
 |---|---|
 | 核心 | URL 路由表（含路径参数 `/{id}`）· KSP 注解自动注册 · DSL 手动注册兜底 · 跨模块 ServiceLoader 聚合 |
 | 目的地 | Activity · Fragment · Compose（Navigation 图内/跨 Activity 两级跳转）· Provider 无 UI 服务 |
-| 扩展 | 协程拦截器（全局 / 单路由）· `@Param` 类型安全参数注入 · 可插拔适配器 |
+| 扩展 | 协程拦截器（全局 / 单路由）· `@Param` 参数注入（基础类型 + Parcelable/Serializable + 普通 POJO 自动 JSON 反序列化）· 可插拔适配器 |
 | 健壮/动态 | 全局 404 · per-route fallback · 服务端下发重映射/禁用表 · 按 group 懒加载 |
 | 接入面 | H5→原生 JSBridge · 外部深链中转页 · 结果回调（Activity Result API） |
 
@@ -105,6 +105,43 @@ XbotRouter.route("app://user/profile?id=42")
 ---
 
 ## 用法
+
+### 复杂对象传递（`@Param` 自动反序列化 + SerializationService）
+
+`@Param` 不止支持基础类型，复杂类型按下表自动注入。普通 POJO 经一个**业务方提供**的 `SerializationService` 做 JSON 互转（router 自身零 JSON 依赖）。
+
+| 字段类型 | 发送侧 | 接收侧（`@Param` 自动注入） |
+|---|---|---|
+| `Int/Long/Boolean/Float/Double/String` | `withInt/withString/...` | 直接读 extras |
+| `Parcelable` | `withParcelable` | `getParcelable`（原生传递） |
+| `Serializable` | `withSerializable` | `getSerializable`（原生传递） |
+| 普通 POJO | `withObject` | `getString` → `SerializationService.parseObject` 反序列化 |
+
+```kotlin
+// 1. App 启动时注册序列化实现（如 Gson 封装；接口在 com.deep.foresight.router.core）
+class GsonSerializationService(private val gson: Gson = Gson()) : SerializationService {
+    override fun <T> parseObject(json: String, clazz: Class<T>): T? =
+        runCatching { gson.fromJson(json, clazz) }.getOrNull()   // 失败返回 null
+    override fun toJson(instance: Any): String = gson.toJson(instance)
+}
+XbotRouter.setSerializationService(GsonSerializationService())
+
+// 2. 发送侧：withObject 把对象序列化进 extras（未注册 service 抛 IllegalStateException）
+data class User(val name: String, val tags: List<String>)
+XbotRouter.route("app://demo/object")
+    .withObject("user", User("Ada", listOf("vip")))
+    .navigation(context)
+
+// 3. 接收侧：@Param POJO 字段自动反序列化注入
+@Route("app://demo/object")
+class ObjectActivity : AppCompatActivity() {
+    @JvmField @Param("user") var user: User? = null
+    override fun onCreate(s: Bundle?) { super.onCreate(s); XbotRouter.inject(this) }
+}
+```
+
+> 注入侧软失败（service 未注册或解析失败时保留字段默认值，不崩溃）；发送侧 `withObject` 硬失败（未注册 service 直接抛异常，尽早暴露配置问题）。
+> **限制**：字段本身是泛型容器（如 `var tags: List<Foo>`）暂不支持——会按裸 `List::class.java` 反序列化丢失元素类型；这类需自行手动取参。POJO 内部嵌套的泛型字段（如上例 `User.tags`）不受影响，能整体还原。
 
 ### 求结果跳转（Activity Result API）
 
@@ -219,10 +256,39 @@ class MainActivity : ComponentActivity() {
 
 ---
 
+## 发布与引用（Maven）
+
+四个模块均已接入 `maven-publish`，发布到内网 Nexus（含 sources jar），坐标 `com.deep.foresight.common:<artifact>:1.0.0`：
+
+| artifactId | 类型 | 引用方式 |
+|---|---|---|
+| `router-annotations` | jar | 由 runtime 传递，一般无需直接依赖 |
+| `router-ksp` | jar | `ksp(...)` |
+| `router-runtime` | aar | `implementation(...)` |
+| `router-compose` | aar | 用 Compose 时 `implementation(...)` |
+
+外部工程从 Nexus 引用（替代 `project(...)`）：
+
+```kotlin
+repositories {
+    maven {
+        url = uri("https://nexus.xbotgo.cn/repository/maven-releases/")
+        isAllowInsecureProtocol = true
+    }
+}
+dependencies {
+    implementation("com.deep.foresight.common:router-runtime:1.0.0")
+    ksp("com.deep.foresight.common:router-ksp:1.0.0")
+    implementation("com.deep.foresight.common:router-compose:1.0.0") // 可选
+}
+```
+
+发布（按模块）：`./gradlew :router:router-runtime:publish`；本地验证不上传：`...:publishToMavenLocal`。
+
 ## 设计与计划
 
-- 设计 spec：`docs/superpowers/specs/2026-06-22-universal-app-router-design.md`
-- 实现计划（5 份，TDD）：`docs/superpowers/plans/2026-06-2*-xbotrouter-*.md`
+- 设计 spec：`docs/superpowers/specs/2026-06-2*-*.md`
+- 实现计划（TDD）：`docs/superpowers/plans/2026-06-2*-xbotrouter-*.md`、`...-param-serialization-service.md`
 
 ## 测试
 
