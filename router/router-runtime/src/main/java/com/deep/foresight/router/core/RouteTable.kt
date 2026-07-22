@@ -8,11 +8,18 @@ class RouteTable {
     private val exact = HashMap<String, RouteEntry>()
     private val patterns = ArrayList<RouteEntry>()
     private val pendingGroupLoaders = HashMap<String, MutableList<() -> List<RouteEntry>>>()
+    private val providerIndex = HashMap<String, RouteEntry>()
 
     data class Match(val entry: RouteEntry, val pathParams: Map<String, String>)
 
     fun register(entry: RouteEntry) {
         if (entry.pattern.contains('{')) patterns.add(entry) else exact[entry.pattern] = entry
+        if (entry.type == RouteType.PROVIDER) {
+            providerIndex[entry.className] = entry
+            entry.providerInterfaces.forEach { interfaceFqn ->
+                providerIndex[interfaceFqn] = entry
+            }
+        }
     }
 
     fun registerAll(entries: List<RouteEntry>) = entries.forEach(::register)
@@ -26,6 +33,18 @@ class RouteTable {
 
     private fun loadGroupIfPending(group: String) {
         pendingGroupLoaders.remove(group)?.forEach { loader -> loader().forEach(::register) }
+    }
+
+    private fun loadAllPendingGroups() {
+        if (pendingGroupLoaders.isNotEmpty()) {
+            pendingGroupLoaders.keys.toList().forEach(::loadGroupIfPending)
+        }
+    }
+
+    fun findProviderEntry(clazzFqn: String): RouteEntry? {
+        providerIndex[clazzFqn]?.let { return it }
+        loadAllPendingGroups()
+        return providerIndex[clazzFqn]
     }
 
     private fun groupOf(s: String): String {

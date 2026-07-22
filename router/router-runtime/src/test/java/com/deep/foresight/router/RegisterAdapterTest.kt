@@ -19,12 +19,12 @@ class RegisterAdapterTest {
     @Test fun custom_adapter_handles_its_type() {
         XbotRouter.init(RuntimeEnvironment.getApplication())
         var handled = false
-        XbotRouter.registerAdapter(RouteType.PROVIDER, object : RouteAdapter {
+        XbotRouter.registerAdapter(RouteType.COMPOSE, object : RouteAdapter {
             override fun dispatch(context: Context?, request: RouteRequest, entry: RouteEntry, options: NavOptions): Boolean {
                 handled = true; return true
             }
         })
-        XbotRouter.register("app://adapter/x", PlaceholderTarget::class.java, RouteType.PROVIDER)
+        XbotRouter.register("app://adapter/x", PlaceholderTarget::class.java, RouteType.COMPOSE)
 
         XbotRouter.routeBlocking("app://adapter/x")
         assertTrue("自定义适配器应被调用", handled)

@@ -258,7 +258,7 @@ class MainActivity : ComponentActivity() {
 
 ## 发布与引用（Maven）
 
-四个模块均已接入 `maven-publish`，发布到内网 Nexus（含 sources jar），坐标 `com.deep.foresight.common:<artifact>:1.0.0`：
+四个模块均已接入 `maven-publish`，发布到内网 Nexus（含 sources jar），坐标 `com.deep.foresight.common:<artifact>:1.1.0`：
 
 | artifactId | 类型 | 引用方式 |
 |---|---|---|
@@ -277,9 +277,9 @@ repositories {
     }
 }
 dependencies {
-    implementation("com.deep.foresight.common:router-runtime:1.0.0")
-    ksp("com.deep.foresight.common:router-ksp:1.0.0")
-    implementation("com.deep.foresight.common:router-compose:1.0.0") // 可选
+    implementation("com.deep.foresight.common:router-runtime:1.1.0")
+    ksp("com.deep.foresight.common:router-ksp:1.1.0")
+    implementation("com.deep.foresight.common:router-compose:1.1.0") // 可选
 }
 ```
 

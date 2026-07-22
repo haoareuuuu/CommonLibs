@@ -36,7 +36,7 @@ afterEvaluate {
                 from(components["java"])
                 groupId = "com.deep.foresight.common"
                 artifactId = "router-ksp"
-                version = "1.0.0"
+                version = "1.1.0"
             }
         }
         repositories {

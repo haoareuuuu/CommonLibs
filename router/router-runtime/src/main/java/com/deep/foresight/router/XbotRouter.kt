@@ -6,6 +6,7 @@ import android.os.Bundle
 import com.deep.foresight.router.adapter.ActivityAdapter
 import com.deep.foresight.router.adapter.FragmentAdapter
 import com.deep.foresight.router.adapter.NavOptions
+import com.deep.foresight.router.adapter.ProviderAdapter
 import com.deep.foresight.router.adapter.RouteAdapter
 import com.deep.foresight.router.core.NotFoundHandler
 import com.deep.foresight.router.core.SerializationService
@@ -48,8 +49,13 @@ object XbotRouter {
         dispatcher = Dispatcher(table, adapters, globalInterceptors, remapTable = remapTable)
     }
 
-    fun register(pattern: String, target: Class<*>, type: RouteType = RouteType.ACTIVITY) {
-        table.register(RouteEntry(pattern, type, target.name))
+    fun register(
+        pattern: String,
+        target: Class<*>,
+        type: RouteType = RouteType.ACTIVITY,
+        providerInterfaces: List<String> = emptyList()
+    ) {
+        table.register(RouteEntry(pattern, type, target.name, providerInterfaces = providerInterfaces))
     }
 
     fun addInterceptor(interceptor: RouteInterceptor) { globalInterceptors.add(interceptor) }
@@ -88,6 +94,25 @@ object XbotRouter {
         return providerCache.get(match.entry.className) as T
     }
 
+    /** 按服务接口 Class 或实现类 Class 获取单例；支持倒排索引自动查找或延迟组懒加载。 */
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Any> service(serviceClass: Class<T>): T? {
+        val entry = table.findProviderEntry(serviceClass.name) ?: return null
+        return providerCache.get(entry.className) as? T
+    }
+
+    /** 在多个实现类实现相同接口时，可同时传入 Class 和 uri 双重匹配筛选该服务实例。 */
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Any> service(serviceClass: Class<T>, uri: String): T? {
+        val match = table.match(RouteRequest.of(uri).routeKey) ?: return null
+        if (match.entry.type != RouteType.PROVIDER) return null
+        val instance = providerCache.get(match.entry.className)
+        return if (serviceClass.isInstance(instance)) instance as T else null
+    }
+
+    /** Kotlin Reified 语法糖：按接口直接获取单例，例：val userService: IUserService? = XbotRouter.service() */
+    inline fun <reified T : Any> service(): T? = service(T::class.java)
+
     /** 显式 extras 注入（测试/特殊场景）。 */
     fun injectFrom(target: Any, extras: android.os.Bundle?) {
         val name = target.javaClass.name + "_ParamInjector"
@@ -107,7 +132,8 @@ object XbotRouter {
 
     private val adapters: MutableMap<RouteType, RouteAdapter> = mutableMapOf(
         RouteType.ACTIVITY to ActivityAdapter(),
-        RouteType.FRAGMENT to FragmentAdapter()
+        RouteType.FRAGMENT to FragmentAdapter(),
+        RouteType.PROVIDER to ProviderAdapter(providerCache)
     )
 
     /** 注册/替换某类型的适配器（如 router-compose 注册 ComposeAdapter）。 */

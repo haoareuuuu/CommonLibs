@@ -27,7 +27,8 @@ class RouteSymbolProcessor(
         val hostClassName: String?,
         val graphRoute: String?,
         val interceptors: List<String>,
-        val fallback: String
+        val fallback: String,
+        val providerInterfaces: List<String>
     )
 
     override fun process(resolver: Resolver): List<KSAnnotated> {
@@ -66,7 +67,12 @@ class RouteSymbolProcessor(
             isFunction || hostClassName != null -> "COMPOSE"
             else -> inferTypeFromSupers(decl as KSClassDeclaration)
         }
-        return Item(path, fqn, type, hostClassName, graphRoute, interceptors, fallback)
+        val providerInterfaces = if (type == "PROVIDER" && decl is KSClassDeclaration) {
+            extractProviderInterfaces(decl)
+        } else {
+            emptyList()
+        }
+        return Item(path, fqn, type, hostClassName, graphRoute, interceptors, fallback, providerInterfaces)
     }
 
     private fun writeRootAndGroups(items: List<Item>) {
@@ -91,7 +97,8 @@ class RouteSymbolProcessor(
                         val fb = if (item.fallback.isEmpty()) "null" else "\"${item.fallback.escaped()}\""
                         val host = item.hostClassName?.let { "\"${it.escaped()}\"" } ?: "null"
                         val gr = item.graphRoute?.let { "\"${it.escaped()}\"" } ?: "null"
-                        w.write("        RouteEntry(\"${item.pattern.escaped()}\", RouteType.${item.type}, \"${item.className.escaped()}\", hostClassName = $host, graphRoute = $gr, interceptorClassNames = listOf($ic), fallback = $fb),\n")
+                        val pi = item.providerInterfaces.joinToString(", ") { "\"${it.escaped()}\"" }
+                        w.write("        RouteEntry(\"${item.pattern.escaped()}\", RouteType.${item.type}, \"${item.className.escaped()}\", hostClassName = $host, graphRoute = $gr, interceptorClassNames = listOf($ic), fallback = $fb, providerInterfaces = listOf($pi)),\n")
                     }
                     w.write("    )\n")
                     w.write("}\n")
@@ -209,5 +216,19 @@ class RouteSymbolProcessor(
             supers.any { it.contains("Fragment") } -> "FRAGMENT"
             else -> "PROVIDER"
         }
+    }
+
+    private fun extractProviderInterfaces(decl: KSClassDeclaration): List<String> {
+        val ignored = setOf(
+            "kotlin.Any",
+            "java.lang.Object",
+            "com.deep.foresight.router.core.IProvider",
+            "com.deep.foresight.router.core.RouteHandlerProvider"
+        )
+        return decl.getAllSuperTypes()
+            .mapNotNull { it.declaration.qualifiedName?.asString() }
+            .filter { it !in ignored }
+            .distinct()
+            .toList()
     }
 }

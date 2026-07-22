@@ -73,6 +73,33 @@ class RouteProcessorTest {
         assertTrue("应记录函数 className", g.contains("\"demo.RoomScreen\""))
     }
 
+    @Test fun generates_provider_entry_with_provider_interfaces() {
+        val src = SourceFile.kotlin(
+            "ProviderSample.kt",
+            """
+            package demo
+            import com.deep.foresight.router.annotation.Route
+            interface IUserService
+            @Route("app://service/user")
+            class UserServiceImpl : IUserService
+            """.trimIndent()
+        )
+        val compilation = com.tschuchort.compiletesting.KotlinCompilation().apply {
+            sources = listOf(src, stubAnnotation())
+            useKsp2()
+            symbolProcessorProviders = mutableListOf(RouteSymbolProcessorProvider())
+            kspProcessorOptions = mutableMapOf("routerModuleId" to "Provider")
+            inheritClassPath = true
+        }
+        compilation.compile()
+        val genDir = File(compilation.kspSourcesDir, "kotlin")
+        val group = genDir.walkTopDown().firstOrNull { it.name == "Router_Provider_service_Group.kt" }
+        assertTrue("应生成 Router_Provider_service_Group.kt", group != null)
+        val g = group!!.readText()
+        assertTrue("应为 PROVIDER 类型", g.contains("RouteType.PROVIDER"))
+        assertTrue("应提取 providerInterfaces", g.contains("providerInterfaces = listOf(\"demo.IUserService\")"))
+    }
+
     private fun stubAnnotation() = SourceFile.kotlin(
         "RouteAnno.kt",
         """

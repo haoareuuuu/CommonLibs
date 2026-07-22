@@ -72,7 +72,7 @@ class MainActivity : AppCompatActivity() {
             }
         },
         "9. Provider 服务 service<IUserService>()" to {
-            val svc = XbotRouter.service<IUserService>("app://service/user")
+            val svc = XbotRouter.service<IUserService>()
             DemoState.log("[Provider] greet() = ${svc?.greet()}")
             toast(svc?.greet() ?: "未找到服务")
         },

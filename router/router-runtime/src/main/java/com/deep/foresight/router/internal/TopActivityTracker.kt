@@ -6,10 +6,13 @@ import android.os.Bundle
 import java.lang.ref.WeakReference
 
 object TopActivityTracker : Application.ActivityLifecycleCallbacks {
+    private var application: Application? = null
     private var topRef: WeakReference<Activity>? = null
     val top: Activity? get() = topRef?.get()
+    val app: Application? get() = application
 
     fun install(app: Application) {
+        application = app
         // 先反注册再注册，保证对同一/不同 app 多次调用都幂等。
         app.unregisterActivityLifecycleCallbacks(this)
         app.registerActivityLifecycleCallbacks(this)

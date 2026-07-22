@@ -1,5 +1,7 @@
 package com.deep.foresight.common.demo.service
 
-interface IUserService {
+import com.deep.foresight.router.core.IProvider
+
+interface IUserService : IProvider {
     fun greet(): String
 }

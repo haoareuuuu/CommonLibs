@@ -45,7 +45,7 @@ afterEvaluate {
                 from(components["release"])
                 groupId = "com.deep.foresight.common"
                 artifactId = "router-runtime"
-                version = "1.0.0"
+                version = "1.1.0"
             }
         }
         repositories {
